@@ -29,6 +29,7 @@ import {
   estimateTextEditHeight,
   estimateTextHeight,
   getPageDisplaySize,
+  getTotalRotation,
   measureTextWidth,
   rotatePageData,
   uid,
@@ -40,12 +41,15 @@ import {
   replaceAnnotation,
 } from './lib/editorState.js';
 import {
+  appendSourcePageCopy,
   buildPageStates,
   downloadPdfBytes,
   exportEditedPdf,
   getDocumentTitle,
   openPdfDocument,
+  writeBakedReplacement,
 } from './lib/pdfEngine.js';
+import { redactTextBlock, removeOriginalImages } from './lib/mupdfEngine.js';
 
 const SAMPLE_FILE = 'field-notes-2025.pdf';
 const SAMPLE_NAME = '2025 设计趋势观察.pdf';
@@ -206,6 +210,7 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [rewriteDraft, setRewriteDraft] = useState(null);
+  const [rewriteApplying, setRewriteApplying] = useState(false);
   const [busy, setBusy] = useState({ label: '正在摊开示例文档…' });
   const [fatalError, setFatalError] = useState(null);
   const [toast, setToast] = useState(null);
@@ -237,6 +242,7 @@ export default function App() {
   isDirtyRef.current = isDirty;
   const handleFileRef = useRef(null);
   const handleImageFileRef = useRef(null);
+  const appliedSourceRef = useRef(null);
 
   const notify = useCallback((message, tone = 'success') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -259,14 +265,15 @@ export default function App() {
         const nextPages = await buildPageStates(pdf);
         const title = await getDocumentTitle(pdf, name);
         const initialAnnotations = isSample ? createSampleAnnotations(nextPages) : {};
-        const present = { pages: nextPages, annotations: initialAnnotations };
+        const sourceBytes = bytes.slice();
+        appliedSourceRef.current = sourceBytes;
+        const present = { pages: nextPages, annotations: initialAnnotations, sourceBytes };
         dispatch({ type: 'init', present });
         setCleanPresent(present);
         setDocInfo({
           pdf,
           name,
           title,
-          bytes: bytes.slice(),
           isSample,
           pageCount: nextPages.length,
         });
@@ -318,6 +325,44 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // True content-stream edits (and undo/redo of them) replace the effective
+  // source PDF. Re-open a pdf.js view of that revision so the canvas and
+  // thumbnails actually show the removed old text/image instead of a patch.
+  useEffect(() => {
+    const nextSourceBytes = history.present.sourceBytes;
+    if (
+      !nextSourceBytes ||
+      !docInfoRef.current ||
+      appliedSourceRef.current === nextSourceBytes
+    ) {
+      return undefined;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const nextPdf = await openPdfDocument(nextSourceBytes);
+        if (cancelled) {
+          try {
+            await nextPdf.destroy();
+          } catch {
+            // no-op
+          }
+          return;
+        }
+        appliedSourceRef.current = nextSourceBytes;
+        setDocInfo((prev) => (prev ? { ...prev, pdf: nextPdf } : prev));
+      } catch (error) {
+        if (!cancelled) {
+          console.error('更新 PDF 预览失败：', error);
+          notify('PDF 预览更新失败，请撤销刚才的修改后再试。', 'error');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [history.present.sourceBytes, notify]);
 
   const checkpoint = useCallback(() => {
     dispatch({ type: 'checkpoint' });
@@ -497,10 +542,23 @@ export default function App() {
   );
 
   const applyRewrite = useCallback(
-    (values) => {
-      if (!rewriteDraft) return;
-      const { pageId, block, background } = rewriteDraft;
-      const text = values.text ?? '';
+    async (values) => {
+      if (!rewriteDraft || rewriteApplying) return false;
+      const { pageId, block } = rewriteDraft;
+      const info = docInfoRef.current;
+      const present = historyRef.current.present;
+      const page = present.pages.find((item) => item.id === pageId);
+      if (
+        !info ||
+        !page ||
+        page.sourceIndex == null ||
+        page.baseRotation !== 0 ||
+        getTotalRotation(page) !== 0
+      ) {
+        notify('这页暂时无法真文流编辑；请使用未旋转的正向页面。', 'info');
+        return false;
+      }
+      const text = String(values.text ?? '');
       const innerWidth = Math.max(8, block.w - REWRITE_PAD_X * 2);
       let fontSize = block.fontSize;
       if (values.autoFit) {
@@ -519,38 +577,93 @@ export default function App() {
           guard += 1;
         }
       }
-      const minH = block.h;
-      const h = Math.max(
-        minH,
-        estimateTextEditHeight(
-          text,
-          block.w,
-          fontSize,
-          values.bold,
-          values.fontFamily,
-          REWRITE_LINE_HEIGHT,
-        ),
-      );
-      const annotation = createAnnotation('textEdit', block.x, block.y, {
-        w: block.w,
-        h,
-        minH,
-        blockId: block.id,
-        text,
-        originalText: block.text,
-        fontSize,
-        fontFamily: values.fontFamily,
-        bold: values.bold,
-        align: 'left',
-        color: values.color,
-        background,
-        lineHeight: REWRITE_LINE_HEIGHT,
-      });
-      setRewriteDraft(null);
-      addAnnotation(pageId, annotation);
-      notify('原文已改写，可在右侧继续调整字体与样式。', 'success');
+      const displaySize = getPageDisplaySize(page);
+      const bytesBefore = present.sourceBytes;
+      setRewriteApplying(true);
+      try {
+        const redacted = await redactTextBlock(
+          bytesBefore,
+          page.sourceIndex,
+          block,
+          displaySize,
+        );
+        const nextBytes = text.trim()
+          ? await writeBakedReplacement(redacted, page.sourceIndex, block, {
+              text,
+              fontFamily: values.fontFamily,
+              bold: values.bold,
+              color: values.color,
+              fontSize,
+              lineHeight: REWRITE_LINE_HEIGHT,
+              align: 'left',
+            })
+          : redacted;
+        if (historyRef.current.present.sourceBytes !== bytesBefore) {
+          notify('文档状态刚刚发生了变化，请重新打开这行文字再试。', 'info');
+          return false;
+        }
+        dispatch({
+          type: 'set',
+          updater: (prev) => ({ ...prev, sourceBytes: nextBytes }),
+          now: Date.now(),
+        });
+        setRewriteDraft(null);
+        setSelected(null);
+        setEditingId(null);
+        setTool('select');
+        notify(
+          text.trim()
+            ? '原文已改写：旧字已从内容流移除，新字已写入 PDF。可 Ctrl+Z 撤销。'
+            : '这行原文已从 PDF 内容流中删除。可 Ctrl+Z 撤销。',
+          'success',
+        );
+        return true;
+      } catch (error) {
+        console.error('真文流改写失败：', error);
+        notify(error?.message || '改写没有完成，请稍后重试。', 'error');
+        return false;
+      } finally {
+        setRewriteApplying(false);
+      }
     },
-    [rewriteDraft, addAnnotation, notify],
+    [rewriteDraft, rewriteApplying, notify],
+  );
+
+  const handleRequestRemoveImage = useCallback(
+    async (pageId, imageBlock) => {
+      const present = historyRef.current.present;
+      const page = present.pages.find((item) => item.id === pageId);
+      if (
+        !page ||
+        page.sourceIndex == null ||
+        page.baseRotation !== 0 ||
+        getTotalRotation(page) !== 0
+      ) {
+        notify('删除原图仅支持未旋转的正向页面。', 'info');
+        return;
+      }
+      const bytesBefore = present.sourceBytes;
+      setBusy({ label: '正在从 PDF 中删除原图…' });
+      try {
+        const nextBytes = await removeOriginalImages(bytesBefore, page.sourceIndex, [imageBlock]);
+        if (historyRef.current.present.sourceBytes !== bytesBefore) {
+          notify('文档状态刚刚发生了变化，请重新点击要删除的图片。', 'info');
+          return;
+        }
+        dispatch({
+          type: 'set',
+          updater: (prev) => ({ ...prev, sourceBytes: nextBytes }),
+          now: Date.now(),
+        });
+        notify('原图已从 PDF 内容流中真正删除。可 Ctrl+Z 撤销。', 'success');
+      } catch (error) {
+        console.error('删除原图失败：', error);
+        notify(error?.message || '删除原图没有完成，请稍后重试。', 'error');
+      } finally {
+        setBusy(null);
+      }
+    },
+    [notify],
   );
 
   const deleteSelected = useCallback(() => {
@@ -676,7 +789,7 @@ export default function App() {
   );
 
   const handlePageAction = useCallback(
-    (action) => {
+    async (action) => {
       finalizeEditingBeforeChange();
       const present = historyRef.current.present;
       const list = present.pages;
@@ -741,29 +854,83 @@ export default function App() {
       }
 
       if (action === 'duplicate') {
-        const newPage = { ...page, id: uid('page') };
-        dispatch({
-          type: 'set',
-          updater: (prev) => {
-            const i = prev.pages.findIndex((item) => item.id === page.id);
-            if (i < 0) return prev;
-            const nextPages = [...prev.pages];
-            nextPages.splice(i + 1, 0, newPage);
-            const copies = (prev.annotations[page.id] || []).map((annotation) =>
-              duplicateAnnotation(annotation),
-            );
-            return {
-              ...prev,
-              pages: nextPages,
-              annotations: { ...prev.annotations, [newPage.id]: copies },
-            };
-          },
-          now,
-        });
-        setSelected(null);
-        setEditingId(null);
-        setActivePageId(newPage.id);
-        setScrollRequest({ pageId: newPage.id, nonce: now, smooth: true });
+        const duplicateBlankPage = () => {
+          const newPage = { ...page, id: uid('page') };
+          dispatch({
+            type: 'set',
+            updater: (prev) => {
+              const i = prev.pages.findIndex((item) => item.id === page.id);
+              if (i < 0) return prev;
+              const nextPages = [...prev.pages];
+              nextPages.splice(i + 1, 0, newPage);
+              const copies = (prev.annotations[page.id] || []).map((annotation) =>
+                duplicateAnnotation(annotation),
+              );
+              return {
+                ...prev,
+                pages: nextPages,
+                annotations: { ...prev.annotations, [newPage.id]: copies },
+              };
+            },
+            now,
+          });
+          setSelected(null);
+          setEditingId(null);
+          setActivePageId(newPage.id);
+          setScrollRequest({ pageId: newPage.id, nonce: now, smooth: true });
+        };
+        if (page.isBlank) {
+          duplicateBlankPage();
+          return;
+        }
+        // A source page may contain real redactions. Give the copy its own
+        // source slot (append a real page) so future true edits on either
+        // copy stay independent.
+        const sourceBytes = present.sourceBytes;
+        if (!sourceBytes) {
+          notify('当前页面无法复制：缺少源文档。', 'error');
+          return;
+        }
+        setBusy({ label: '正在复制页面…' });
+        try {
+          const result = await appendSourcePageCopy(sourceBytes, page.sourceIndex);
+          if (
+            historyRef.current.present.sourceBytes !== sourceBytes ||
+            !historyRef.current.present.pages.some((item) => item.id === page.id)
+          ) {
+            notify('文档状态刚刚发生了变化，请重新复制页面。', 'info');
+            return;
+          }
+          const newPage = { ...page, id: uid('page'), sourceIndex: result.sourceIndex };
+          dispatch({
+            type: 'set',
+            updater: (prev) => {
+              const i = prev.pages.findIndex((item) => item.id === page.id);
+              if (i < 0) return prev;
+              const nextPages = [...prev.pages];
+              nextPages.splice(i + 1, 0, newPage);
+              const copies = (prev.annotations[page.id] || []).map((annotation) =>
+                duplicateAnnotation(annotation),
+              );
+              return {
+                ...prev,
+                pages: nextPages,
+                annotations: { ...prev.annotations, [newPage.id]: copies },
+                sourceBytes: result.bytes,
+              };
+            },
+            now,
+          });
+          setSelected(null);
+          setEditingId(null);
+          setActivePageId(newPage.id);
+          setScrollRequest({ pageId: newPage.id, nonce: now, smooth: true });
+        } catch (error) {
+          console.error('复制页面失败：', error);
+          notify('复制页面没有完成，请稍后重试。', 'error');
+        } finally {
+          setBusy(null);
+        }
         return;
       }
 
@@ -972,7 +1139,7 @@ export default function App() {
       const snapshot = historyRef.current.present;
       try {
         const result = await exportEditedPdf({
-          bytes: info.bytes,
+          bytes: snapshot.sourceBytes,
           pages: snapshot.pages,
           annotations: snapshot.annotations,
           title: fileName.replace(/\.pdf$/i, ''),
@@ -1067,7 +1234,7 @@ export default function App() {
       if (rewriteDraft) {
         if (key === 'Escape') {
           event.preventDefault();
-          setRewriteDraft(null);
+          if (!rewriteApplying) setRewriteDraft(null);
         }
         return;
       }
@@ -1178,6 +1345,7 @@ export default function App() {
     modal,
     confirm,
     rewriteDraft,
+    rewriteApplying,
     tool,
     changeTool,
     clearSelection,
@@ -1241,6 +1409,7 @@ export default function App() {
             />
             <DocumentView
               pdfDoc={docInfo.pdf}
+              sourceBytes={history.present.sourceBytes}
               pages={pages}
               annotations={annotations}
               zoom={zoom}
@@ -1263,6 +1432,7 @@ export default function App() {
               onFinishEditing={finishEditing}
               onEditingChange={(id) => setEditingId(id)}
               onRequestRewrite={handleRequestRewrite}
+              onRequestRemoveImage={handleRequestRemoveImage}
               onNavigatePage={navigateToIndex}
               onZoomIn={zoomIn}
               onZoomOut={zoomOut}
@@ -1403,6 +1573,7 @@ export default function App() {
           }
           onClose={() => setRewriteDraft(null)}
           onApply={applyRewrite}
+          applying={rewriteApplying}
         />
       )}
       {confirm && (

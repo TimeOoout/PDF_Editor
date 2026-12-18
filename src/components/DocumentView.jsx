@@ -11,6 +11,7 @@ import Toolbar from './Toolbar.jsx';
 
 export default function DocumentView({
   pdfDoc,
+  sourceBytes,
   pages,
   annotations,
   zoom,
@@ -33,6 +34,7 @@ export default function DocumentView({
   onFinishEditing,
   onEditingChange,
   onRequestRewrite,
+  onRequestRemoveImage,
   onNavigatePage,
   onZoomIn,
   onZoomOut,
@@ -247,6 +249,7 @@ export default function DocumentView({
             <PageView
               key={page.id}
               pdfDoc={pdfDoc}
+              sourceBytes={sourceBytes}
               page={page}
               pageNumber={index + 1}
               zoom={zoom}
@@ -272,6 +275,7 @@ export default function DocumentView({
               onFinishEditing={onFinishEditing}
               onEditingChange={onEditingChange}
               onRequestRewrite={onRequestRewrite}
+              onRequestRemoveImage={onRequestRemoveImage}
             />
           ))}
         </div>

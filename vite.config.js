@@ -15,6 +15,9 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
+    // MuPDF.js uses top-level await while initializing its WASM module, so the
+    // bundle targets modern browsers rather than the default ES2020 baseline.
+    target: 'esnext',
     chunkSizeWarningLimit: 1800,
   },
 });

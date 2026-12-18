@@ -455,6 +455,61 @@ function drawTextEdit(page, a, W, H, rotation, fonts) {
   }
 }
 
+/**
+ * Write replacement text into the source PDF after the old line has been
+ * removed by MuPDF's redaction engine. The replacement is ordinary PDF text
+ * (font subset embedded), so it can be searched, selected and copied after
+ * export. It is positioned on the original baseline rather than on a sampled
+ * background patch.
+ */
+export async function writeBakedReplacement(bytes, pageIndex, block, spec) {
+  if (!spec?.text?.trim()) return bytes;
+  const doc = await PDFDocument.load(bytes.slice(0), { ignoreEncryption: true });
+  doc.registerFontkit(compatFontkit);
+  const fontBytes = await fetchFontBytes(spec.fontFamily || 'sans', spec.bold ? 700 : 400);
+  const font = await doc.embedFont(fontBytes, { subset: true });
+  const page = doc.getPage(pageIndex);
+  const innerWidth = Math.max(8, block.w - REWRITE_PAD_X * 2);
+  const lineHeight = spec.lineHeight || REWRITE_LINE_HEIGHT;
+  const lines = wrapText(spec.text, innerWidth, (line) => font.widthOfTextAtSize(line, spec.fontSize));
+  const startX = block.x + REWRITE_PAD_X;
+  let baselineY = page.getHeight() - block.baseline;
+  for (const line of lines) {
+    const lineWidth = font.widthOfTextAtSize(line, spec.fontSize);
+    let offset = 0;
+    if (spec.align === 'center') offset = (innerWidth - lineWidth) / 2;
+    if (spec.align === 'right') offset = innerWidth - lineWidth;
+    page.drawText(line, {
+      x: startX + offset,
+      y: baselineY,
+      size: spec.fontSize,
+      font,
+      color: colorFromHex(spec.color),
+    });
+    baselineY -= spec.fontSize * lineHeight;
+  }
+  const output = await doc.save({ useObjectStreams: true });
+  return new Uint8Array(output);
+}
+
+/**
+ * Give a duplicated page its own immutable source slot. Pages initially map
+ * one-to-one to the source document; when a page with true content edits is
+ * duplicated we append a real copy to the source so later rewrites on one
+ * copy can never alter its twin.
+ */
+export async function appendSourcePageCopy(bytes, sourceIndex) {
+  const doc = await PDFDocument.load(bytes.slice(0), { ignoreEncryption: true });
+  const sourcePageCount = doc.getPageCount();
+  if (sourceIndex == null || sourceIndex < 0 || sourceIndex >= sourcePageCount) {
+    throw new Error('无法复制：找不到源页面。');
+  }
+  const [copy] = await doc.copyPages(doc, [sourceIndex]);
+  doc.addPage(copy);
+  const output = await doc.save({ useObjectStreams: true });
+  return { bytes: new Uint8Array(output), sourceIndex: sourcePageCount };
+}
+
 function dataUrlToBytes(dataUrl) {
   const comma = String(dataUrl).indexOf(',');
   if (comma < 0) throw new Error('图片数据格式无效');

@@ -583,13 +583,37 @@ select:focus-visible {
 .sidebar-foot {
   display: flex;
   flex: none;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 7px;
   padding: 13px 20px 16px;
   font-size: 10.5px;
   letter-spacing: 0.02em;
   color: #928e83;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sidebar-foot-privacy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sidebar-source {
+  padding-left: 21px;
+  color: #b4aea1;
+  font-size: 9.5px;
+  letter-spacing: 0.015em;
+  text-decoration: underline;
+  text-decoration-color: rgba(180, 174, 161, 0.36);
+  text-underline-offset: 3px;
+  transition: color 0.15s;
+}
+
+.sidebar-source:hover,
+.sidebar-source:focus-visible {
+  color: #fffaf2;
+  outline: none;
 }
 
 /* ───────────────────────── Workspace / canvas ───────────────────────── */
@@ -756,6 +780,10 @@ select:focus-visible {
 
 .document-scroll[data-tool="note"] .annotation-layer {
   cursor: copy;
+}
+
+.document-scroll[data-tool="removeImage"] .annotation-layer {
+  cursor: pointer;
 }
 
 .pages-stack {
@@ -947,6 +975,77 @@ select:focus-visible {
 .text-block-target:focus-visible::after {
   opacity: 1;
   transform: translateY(0);
+}
+
+.original-image-target {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 0;
+  cursor: pointer;
+  background: rgba(232, 87, 54, 0.055);
+  border: 0;
+  border-radius: 3px;
+  outline: 1.5px dashed rgba(232, 87, 54, 0.74);
+  outline-offset: 2px;
+  transition: background 0.12s, outline-color 0.12s, box-shadow 0.12s;
+}
+
+.original-image-target > span {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 5px 8px;
+  color: #fffaf2;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgba(28, 30, 27, 0.9);
+  border-radius: 5px;
+  box-shadow: 0 1px 5px rgba(25, 22, 16, 0.2);
+  opacity: 0.86;
+  transition: opacity 0.12s;
+}
+
+.original-image-target:hover,
+.original-image-target:focus-visible {
+  z-index: 4;
+  background: rgba(232, 87, 54, 0.17);
+  outline-color: var(--accent);
+  outline-style: solid;
+  box-shadow: 0 0 0 4px rgba(232, 87, 54, 0.12);
+}
+
+.original-image-target:hover > span,
+.original-image-target:focus-visible > span {
+  opacity: 1;
+}
+
+.original-image-target:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.true-edit-hint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - 28px);
+  padding: 7px 11px;
+  color: #fffaf2;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  background: rgba(28, 30, 27, 0.88);
+  border-radius: 7px;
+  box-shadow: 0 4px 13px rgba(25, 22, 16, 0.16);
+  transform: translateX(-50%);
 }
 
 .annotation {

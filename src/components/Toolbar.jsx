@@ -1,6 +1,7 @@
 import {
   Hand,
   Highlighter,
+  ImageMinus,
   ImagePlus,
   MousePointer2,
   PenLine,
@@ -18,6 +19,7 @@ const ICONS = {
   image: ImagePlus,
   highlight: Highlighter,
   rewrite: TextCursorInput,
+  removeImage: ImageMinus,
   pen: PenLine,
   shape: Square,
   note: StickyNote,

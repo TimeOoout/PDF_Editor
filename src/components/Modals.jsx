@@ -317,7 +317,7 @@ export function ConfirmModal({
   );
 }
 
-export function RewriteTextModal({ draft, pageNumber, onClose, onApply }) {
+export function RewriteTextModal({ draft, pageNumber, onClose, onApply, applying = false }) {
   const { block, background, textColor } = draft;
   const [text, setText] = useState(block.text);
   const [fontFamily, setFontFamily] = useState('sans');
@@ -336,13 +336,23 @@ export function RewriteTextModal({ draft, pageNumber, onClose, onApply }) {
     area.select();
   }, []);
 
-  const submit = () => {
-    onApply({ text, fontFamily, bold, color, autoFit });
+  const submit = async () => {
+    if (applying) return;
+    await onApply({ text, fontFamily, bold, color, autoFit });
+  };
+  const close = () => {
+    if (!applying) onClose();
   };
 
   return (
-    <ModalShell onClose={onClose} width={566} labelId="rewrite-modal-title">
-      <button type="button" className="modal-close" onClick={onClose} aria-label="关闭改写窗口">
+    <ModalShell onClose={close} locked={applying} width={566} labelId="rewrite-modal-title">
+      <button
+        type="button"
+        className="modal-close"
+        onClick={close}
+        disabled={applying}
+        aria-label="关闭改写窗口"
+      >
         <X size={18} />
       </button>
       <div className="rewrite-head">
@@ -352,7 +362,7 @@ export function RewriteTextModal({ draft, pageNumber, onClose, onApply }) {
         <div>
           <span className="modal-eyebrow">EDIT ORIGINAL TEXT</span>
           <h2 id="rewrite-modal-title">改写原文</h2>
-          <p>替换这行文字，同时保留原页面的版式与背景。</p>
+          <p>从 PDF 内容流里删除这行原字，再写入真正可搜索的新文字。</p>
         </div>
       </div>
 
@@ -381,7 +391,7 @@ export function RewriteTextModal({ draft, pageNumber, onClose, onApply }) {
         spellCheck={false}
       />
       <p className="rewrite-meta">
-        第 {pageNumber} 页 · 原字号约 {block.fontSize.toFixed(1)} pt · 已从原位置取样文字颜色与背景色
+        第 {pageNumber} 页 · 原字号约 {block.fontSize.toFixed(1)} pt · 文字颜色取自原位置
       </p>
 
       <div className="property-row rewrite-font-row">
@@ -474,17 +484,21 @@ export function RewriteTextModal({ draft, pageNumber, onClose, onApply }) {
       </div>
 
       <p className="rewrite-note">
-        应用后会用取样到的背景色遮盖原文字，再排入新文字；改写区域可像其他标注一样移动、缩放或删除。
-        原稿为扫描图片或受保护文件时无法提取文字。
+        应用后，旧文字会从内容流与文本层中真正移除，旧字不再可搜索或复制；新文字会写入 PDF 并嵌入字体。
+        操作可撤销，导出后仍然是可搜索、可复制的文字。留空则只删除原文。扫描图片或受保护文件无法提取文字。
       </p>
 
       <div className="modal-actions">
-        <button type="button" className="btn btn-outline" onClick={onClose}>
+        <button type="button" className="btn btn-outline" onClick={close} disabled={applying}>
           取消
         </button>
-        <button type="button" className="btn btn-primary modal-primary" onClick={submit}>
-          <Check size={16} strokeWidth={2.3} />
-          应用修改
+        <button type="button" className="btn btn-primary modal-primary" onClick={submit} disabled={applying}>
+          {applying ? (
+            <LoaderCircle className="spin" size={16} />
+          ) : (
+            <Check size={16} strokeWidth={2.3} />
+          )}
+          {applying ? '正在改写…' : '应用修改'}
         </button>
       </div>
     </ModalShell>

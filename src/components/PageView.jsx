@@ -14,6 +14,7 @@ import {
   getTotalRotation,
 } from '../lib/annotations.js';
 import { extractTextBlocks } from '../lib/pdfEngine.js';
+import { listOriginalImages } from '../lib/mupdfEngine.js';
 
 function InlineTextEditor({ annotation, zoom, pageId, onTextChange, onFinishEditing }) {
   const ref = useRef(null);
@@ -254,6 +255,7 @@ function AnnotationVisual({ annotation, zoom, editing, pageId, onTextChange, onF
 
 export default function PageView({
   pdfDoc,
+  sourceBytes,
   page,
   pageNumber,
   zoom,
@@ -273,9 +275,11 @@ export default function PageView({
   onFinishEditing,
   onEditingChange,
   onRequestRewrite,
+  onRequestRemoveImage,
 }) {
   const pageSize = getPageDisplaySize(page);
   const totalRotation = getTotalRotation(page);
+  const trueEditPage = !page.isBlank && page.baseRotation === 0 && totalRotation === 0;
   const shellRef = useRef(null);
   const layerRef = useRef(null);
   const canvasRef = useRef(null);
@@ -287,6 +291,8 @@ export default function PageView({
   const [draft, setDraft] = useState(null);
   const draftRef = useRef(null);
   const [textBlocks, setTextBlocks] = useState([]);
+  const [originalImages, setOriginalImages] = useState(null);
+  const [imageScanState, setImageScanState] = useState('idle');
 
   // Lazily render pages that are near the viewport.
   useEffect(() => {
@@ -371,7 +377,7 @@ export default function PageView({
   // accessible visual lines only when that tool is active and the page is
   // near the viewport, so ordinary PDF reading pays no extraction cost.
   useEffect(() => {
-    if (page.isBlank || totalRotation !== 0) {
+    if (page.isBlank || totalRotation !== 0 || page.baseRotation !== 0) {
       setTextBlocks([]);
       return undefined;
     }
@@ -392,6 +398,35 @@ export default function PageView({
       cancelled = true;
     };
   }, [tool, near, pdfDoc, page, page.id, page.sourceIndex, page.rotationDelta, page.baseRotation, page.isBlank, totalRotation]);
+
+  // Scan the real embedded images only while the "删除原图" tool is active.
+  // The source bytes change after a true redaction, so the list is refreshed
+  // from the latest PDF revision and deleted images disappear automatically.
+  useEffect(() => {
+    if (tool !== 'removeImage' || !near || !trueEditPage || !sourceBytes || page.sourceIndex == null) {
+      setOriginalImages(null);
+      setImageScanState('idle');
+      return undefined;
+    }
+    let cancelled = false;
+    setImageScanState('loading');
+    (async () => {
+      try {
+        const result = await listOriginalImages(sourceBytes, page.sourceIndex);
+        if (cancelled) return;
+        setOriginalImages(result);
+        setImageScanState('ready');
+      } catch (error) {
+        if (cancelled) return;
+        console.warn('扫描 PDF 原图失败：', error);
+        setOriginalImages(null);
+        setImageScanState('error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tool, near, trueEditPage, sourceBytes, page.sourceIndex]);
 
   // Register the page DOM node for scroll navigation.
   useEffect(() => {
@@ -417,7 +452,7 @@ export default function PageView({
     onActivate(page.id);
     const p = pointFromEvent(event);
 
-    if (tool === 'rewrite' || tool === 'image') return;
+    if (tool === 'rewrite' || tool === 'image' || tool === 'removeImage') return;
 
     if (tool === 'select') {
       onClearSelection();
@@ -784,6 +819,13 @@ export default function PageView({
     onRequestRewrite(page.id, block, sampleBlockColors(block));
   };
 
+  const handleOriginalImageClick = (event, image) => {
+    event.stopPropagation();
+    event.preventDefault();
+    onActivate(page.id);
+    onRequestRemoveImage(page.id, image);
+  };
+
   const layerWidth = pageSize.width * zoom;
   const layerHeight = pageSize.height * zoom;
   const renderState = page.isBlank || fresh ? 'ready' : 'loading';
@@ -873,6 +915,66 @@ export default function PageView({
                   onPointerDown={(event) => handleTextBlockClick(event, block)}
                 />
               ))}
+
+          {tool === 'removeImage' &&
+            trueEditPage &&
+            originalImages?.images.map((image) => {
+              const sx = pageSize.width / Math.max(1, originalImages.width);
+              const sy = pageSize.height / Math.max(1, originalImages.height);
+              return (
+                <button
+                  type="button"
+                  key={image.id}
+                  className="original-image-target"
+                  style={{
+                    left: (image.x - originalImages.x0) * sx * zoom,
+                    top: (image.y - originalImages.y0) * sy * zoom,
+                    width: image.w * sx * zoom,
+                    height: image.h * sy * zoom,
+                  }}
+                  title="点击从 PDF 中真正删除这张图片"
+                  aria-label={`删除 PDF 原图（${Math.round(image.w * sx)} × ${Math.round(image.h * sy)} pt）`}
+                  onPointerDown={(event) => handleOriginalImageClick(event, image)}
+                >
+                  <span>删除原图</span>
+                </button>
+              );
+            })}
+
+          {tool === 'rewrite' && active && !trueEditPage && (
+            <div className="true-edit-hint" role="status">
+              改写原文仅支持未旋转的正向页面
+            </div>
+          )}
+          {tool === 'removeImage' && active && (
+            <>
+              {!trueEditPage && !page.isBlank && (
+                <div className="true-edit-hint" role="status">
+                  删除原图仅支持未旋转的正向页面
+                </div>
+              )}
+              {page.isBlank && (
+                <div className="true-edit-hint" role="status">
+                  空白页没有可删除的原图
+                </div>
+              )}
+              {trueEditPage && imageScanState === 'loading' && (
+                <div className="true-edit-hint" role="status">
+                  正在扫描 PDF 中的原始图片…
+                </div>
+              )}
+              {trueEditPage && imageScanState === 'error' && (
+                <div className="true-edit-hint" role="status">
+                  这一页的图片未能扫描，请稍后重试
+                </div>
+              )}
+              {trueEditPage && imageScanState === 'ready' && originalImages?.images.length === 0 && (
+                <div className="true-edit-hint" role="status">
+                  这一页没有可单独删除的位图（矢量图形、整页扫描无法拆分）
+                </div>
+              )}
+            </>
+          )}
 
           {annotations.map((annotation) => {
             const selected = annotation.id === selectedId && tool === 'select';

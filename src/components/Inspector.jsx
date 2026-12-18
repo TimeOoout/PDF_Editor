@@ -13,6 +13,7 @@ import {
   Hand,
   Highlighter,
   Image as ImageIcon,
+  ImageMinus,
   ImagePlus,
   Minus,
   MousePointer2,
@@ -59,6 +60,7 @@ const TOOL_ICONS = {
   image: ImagePlus,
   highlight: Highlighter,
   rewrite: TextCursorInput,
+  removeImage: ImageMinus,
   pen: PenLine,
   shape: Square,
   note: StickyNote,
@@ -563,14 +565,14 @@ function Overview({
             type="button"
             className="quick-insert-btn"
             onClick={onStartRewrite}
-            title="点击页面上的已有文字进行改写"
+            title="点击页面上的已有文字：真正删除原字并写回可搜索的新文字"
           >
             <span className="quick-insert-icon">
               <TextCursorInput size={18} strokeWidth={1.9} />
             </span>
             <span>
               <strong>改写原文</strong>
-              <small>替换已有文字</small>
+              <small>真删原字</small>
             </span>
           </button>
           <button

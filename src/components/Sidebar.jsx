@@ -169,8 +169,18 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar-foot">
-        <ShieldCheck size={14} strokeWidth={1.8} />
-        <span>文件仅在本机处理</span>
+        <div className="sidebar-foot-privacy">
+          <ShieldCheck size={14} strokeWidth={1.8} />
+          <span>文件仅在本机处理</span>
+        </div>
+        <a
+          className="sidebar-source"
+          href="https://github.com/TimeOoout/PDF_Editor"
+          target="_blank"
+          rel="noreferrer"
+        >
+          源代码 · AGPL-3.0-or-later
+        </a>
       </div>
     </aside>
   );

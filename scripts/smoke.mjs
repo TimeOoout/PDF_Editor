@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import {
   ANNOTATION_LABELS,
   TOOL_DEFS,
@@ -174,4 +174,70 @@ for (const font of [
 }
 console.log('  ✓ export fonts are present');
 passed += 1;
+
+// ── True content-stream edits (MuPDF.js WASM, also used by the browser) ──
+const { redactTextBlock, listOriginalImages, removeOriginalImages } = await import(
+  '../src/lib/mupdfEngine.js'
+);
+const mupdf = await import('mupdf');
+
+{
+  const doc = mupdf.Document.openDocument(new Uint8Array(sampleBytes), 'application/pdf');
+  const page = doc.loadPage(0);
+  const bounds = Array.from(page.getBounds());
+  const json = JSON.parse(page.toStructuredText('preserve-images').asJSON());
+  let line = null;
+  for (const block of json.blocks) {
+    if (block.type !== 'text') continue;
+    line = (block.lines || []).find((item) => item.text?.includes('当技术不再稀缺')) || line;
+  }
+  assert.ok(line, 'sample text line should be discoverable by MuPDF');
+  const block = {
+    id: 'smoke-original-line',
+    text: line.text,
+    x: line.bbox.x - 3,
+    y: line.bbox.y - 2,
+    w: line.bbox.w + 6,
+    h: line.bbox.h + 4,
+  };
+  const redacted = await redactTextBlock(new Uint8Array(sampleBytes), 0, block, {
+    width: bounds[2] - bounds[0],
+    height: bounds[3] - bounds[1],
+  });
+  const check = mupdf.Document.openDocument(redacted, 'application/pdf');
+  const text = check.loadPage(0).toStructuredText('preserve-images').asText();
+  assert.ok(!text.includes('是那些被认真对待'), 'old glyphs should be gone from the text layer');
+  assert.ok(text.includes('的细节。本期我们记录'), 'neighbouring text must be preserved');
+  check.destroy();
+  doc.destroy();
+  console.log('  ✓ true text redaction removes the old line from the content stream');
+  passed += 1;
+}
+
+{
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([300, 300]);
+  const image = await doc.embedPng(png);
+  page.drawImage(image, { x: 50, y: 80, width: 100, height: 80 });
+  page.drawText('keep this text', {
+    x: 50,
+    y: 220,
+    size: 14,
+    font: await doc.embedFont(StandardFonts.Helvetica),
+  });
+  const bytes = await doc.save();
+  const found = await listOriginalImages(new Uint8Array(bytes), 0);
+  assert.equal(found.images.length, 1);
+  const removed = await removeOriginalImages(new Uint8Array(bytes), 0, [found.images[0]]);
+  assert.equal((await listOriginalImages(removed, 0)).images.length, 0);
+  const check = mupdf.Document.openDocument(removed, 'application/pdf');
+  assert.ok(check.loadPage(0).toStructuredText('preserve-images').asText().includes('keep this text'));
+  check.destroy();
+  console.log('  ✓ original image deletion removes the bitmap and keeps text');
+  passed += 1;
+}
 console.log(`\n${passed} checks passed.`);
