@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
+const baseArg = process.argv.find((arg) => arg.startsWith('--base='));
+const rawBase = baseArg ? baseArg.slice('--base='.length) : process.env.BASE_PATH || '';
+const basePath = rawBase ? `/${rawBase.replace(/^\/+|\/+$/g, '')}` : '';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -27,7 +30,21 @@ const MIME = {
 const server = http.createServer(async (req, res) => {
   try {
     const requestUrl = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
-    let relative = decodeURIComponent(requestUrl.pathname).replace(/^\/+/, '');
+    let pathname = decodeURIComponent(requestUrl.pathname);
+    if (basePath) {
+      if (pathname === basePath) {
+        res.writeHead(308, { Location: `${basePath}/${requestUrl.search}` });
+        res.end();
+        return;
+      }
+      if (!pathname.startsWith(`${basePath}/`)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(`Not found. Try ${basePath}/`);
+        return;
+      }
+      pathname = pathname.slice(basePath.length);
+    }
+    let relative = pathname.replace(/^\/+/, '');
     if (!relative) relative = 'index.html';
     let absolute = path.resolve(root, relative);
     if (!absolute.startsWith(root + path.sep) && absolute !== root) {
@@ -70,5 +87,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Yejian preview: http://${host}:${port}`);
+  console.log(`Yejian preview: http://${host}:${port}${basePath}/`);
 });

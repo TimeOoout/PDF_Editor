@@ -23,6 +23,31 @@ npm run serve        # http://127.0.0.1:4173
 
 `npm run preview`（Vite 预览）也已保留。建议使用桌面版 Edge / Chrome，窗口宽度 1280px 以上体验最佳。
 
+## 部署到 GitHub Pages（远程访问，文件仍在本地处理）
+
+仓库内置了自动部署工作流 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)。代码推送到 `main` 后，GitHub Actions 会自动：
+
+1. `npm ci` 安装依赖；
+2. `npm test` 跑 12 项逻辑检查；
+3. `npm run build` 生成 `dist/`；
+4. 上传 Pages artifact，并部署到 GitHub Pages。
+
+部署成功后的访问地址是：**https://timeooout.github.io/PDF_Editor/**（首次运行后也可在 Actions 的部署任务或仓库 Settings → Pages 中确认）。
+
+首次部署时注意：
+
+- 如果仓库里还没有启用 Pages：到 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。工作流里的 `configure-pages` 已带 `enablement: true`，在权限允许时也会自动尝试启用。也可以在 Actions 页面手动运行 **Deploy PDF Studio to GitHub Pages → Run workflow**。
+- **私有仓库**使用 GitHub Pages 取决于 GitHub 套餐（Free 账号通常需要把仓库设为 Public）；如果不希望公开源码，可改用 Cloudflare Pages / Vercel：连接此仓库，Build command 填 `npm run build`，输出目录填 `dist`。
+- 这个部署是**纯静态站点**：远程用户可以打开编辑器并操作，但 PDF 的读取、改字、插图和导出都在**用户自己的浏览器**里完成，不会把文件传到 GitHub 或 Actions。GitHub Actions 只负责构建和发布，不能当作常驻后端或远程桌面来共享运行中的浏览器。
+- 国内部分网络访问 GitHub Pages 可能较慢；面向国内用户时，Cloudflare Pages / Vercel 或自己的静态托管通常更稳。
+
+想在本机验证 Pages 子路径（`/PDF_Editor/`）的访问效果，可在构建后运行：
+
+```bash
+node scripts/serve.mjs --base=/PDF_Editor
+# http://127.0.0.1:4173/PDF_Editor/
+```
+
 ## 可以做什么
 
 | 模块 | 能力 |
@@ -116,6 +141,8 @@ npm run serve        # http://127.0.0.1:4173
 │  ├─ serve.mjs                  # 零依赖静态预览服务器
 │  ├─ make-demo.mjs              # 由 HTML 样张重新生成示例 PDF
 │  └─ demo-source.html           # 示例杂志的版式源文件
+├─ .github/
+│  └─ workflows/deploy-pages.yml  # GitHub Actions 构建并部署到 GitHub Pages
 ├─ docs/
 │  ├─ DESIGN.md                  # 设计说明
 │  └─ screenshots/               # 界面截图
