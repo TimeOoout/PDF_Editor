@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.edge-profile/
+.edge-cdp-profile/
+.pnpm-store/
+.npm-cache/
+.tools/
+.tmp/
+.npm-cli.tgz
+.npmrc
+edge-out.log
+edge-err.log
+*.local
