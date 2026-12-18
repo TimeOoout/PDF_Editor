@@ -36,7 +36,7 @@ npm run serve        # http://127.0.0.1:4173
 
 首次部署时注意：
 
-- 如果仓库里还没有启用 Pages：到 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。工作流里的 `configure-pages` 已带 `enablement: true`，在权限允许时也会自动尝试启用。也可以在 Actions 页面手动运行 **Deploy PDF Studio to GitHub Pages → Run workflow**。
+- 如果仓库里还没有启用 Pages：到 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**（只需一次）。`GITHUB_TOKEN` 无权替仓库创建 Pages 站点，所以不要把 `enablement: true` 当作自动启用手段；启用后在 Actions 页面手动运行 **Deploy PDF Studio to GitHub Pages → Run workflow**，或推送一次 `main`。
 - **私有仓库**使用 GitHub Pages 取决于 GitHub 套餐（Free 账号通常需要把仓库设为 Public）；如果不希望公开源码，可改用 Cloudflare Pages / Vercel：连接此仓库，Build command 填 `npm run build`，输出目录填 `dist`。
 - 这个部署是**纯静态站点**：远程用户可以打开编辑器并操作，但 PDF 的读取、改字、插图和导出都在**用户自己的浏览器**里完成，不会把文件传到 GitHub 或 Actions。GitHub Actions 只负责构建和发布，不能当作常驻后端或远程桌面来共享运行中的浏览器。
 - 国内部分网络访问 GitHub Pages 可能较慢；面向国内用户时，Cloudflare Pages / Vercel 或自己的静态托管通常更稳。
