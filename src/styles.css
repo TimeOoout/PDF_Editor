@@ -377,6 +377,32 @@ select:focus-visible {
   color: #7a766d;
 }
 
+.lang-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 30px;
+  padding: 0 8px;
+  color: #5e5a51;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.035em;
+  background: #fffdf9;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
+}
+
+.lang-toggle:hover {
+  color: var(--ink);
+  background: #f2eee6;
+  border-color: #d7d0c4;
+}
+
 /* ───────────────────────── Page sidebar ───────────────────────── */
 
 .sidebar {

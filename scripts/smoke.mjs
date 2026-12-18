@@ -5,6 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import {
   ANNOTATION_LABELS,
+  FONT_OPTIONS,
+  HIGHLIGHT_COLORS,
+  NOTE_COLORS,
+  PEN_COLORS,
+  SHAPE_FILLS,
+  SHAPE_STROKES,
+  TEXT_COLORS,
   TOOL_DEFS,
   createAnnotation,
   duplicateAnnotation,
@@ -14,6 +21,7 @@ import {
   rotateAnnotation,
   wrapText,
 } from '../src/lib/annotations.js';
+import { EN, translate } from '../src/lib/i18n.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let passed = 0;
@@ -146,6 +154,24 @@ test('the toolset advertises rewrite and image workflows', () => {
   }
   assert.equal(ANNOTATION_LABELS.textEdit, '原文改写');
   assert.equal(ANNOTATION_LABELS.image, '图片');
+});
+
+test('the English UI catalogue covers tools, labels, and interpolation', () => {
+  for (const tool of TOOL_DEFS) {
+    assert.ok(EN[tool.label], `missing tool label: ${tool.label}`);
+    assert.ok(EN[tool.hint], `missing tool hint: ${tool.hint}`);
+  }
+  for (const label of Object.values(ANNOTATION_LABELS)) {
+    assert.ok(EN[label], `missing annotation label: ${label}`);
+  }
+  for (const option of FONT_OPTIONS) assert.ok(EN[option.label], `missing font label: ${option.label}`);
+  for (const list of [TEXT_COLORS, HIGHLIGHT_COLORS, SHAPE_STROKES, SHAPE_FILLS, PEN_COLORS, NOTE_COLORS]) {
+    for (const color of list) assert.ok(EN[color.name], `missing color name: ${color.name}`);
+  }
+  assert.equal(translate('en', '选择'), 'Select');
+  assert.equal(translate('en', '第 {{page}} 页', { page: 3 }), 'Page 3');
+  assert.equal(translate('zh', '第 {{page}} 页', { page: 3 }), '第 3 页');
+  assert.equal(translate('en', 'not-a-key'), 'not-a-key');
 });
 
 test('hex colours convert into pdf-lib RGB space', () => {

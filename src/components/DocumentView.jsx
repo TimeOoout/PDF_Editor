@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import PageView from './PageView.jsx';
 import Toolbar from './Toolbar.jsx';
+import { useI18n } from './I18nProvider.jsx';
 
 export default function DocumentView({
   pdfDoc,
@@ -41,6 +42,7 @@ export default function DocumentView({
   onFitPage,
   onActualSize,
 }) {
+  const { t } = useI18n();
   const scrollRef = useRef(null);
   const pageNodes = useRef(new Map());
   const suppressRef = useRef(null);
@@ -231,7 +233,7 @@ export default function DocumentView({
   };
 
   return (
-    <main className="workspace" aria-label="PDF 编辑区">
+    <main className="workspace" aria-label={t('PDF 编辑区')}>
       <Toolbar activeTool={tool} onToolChange={onToolChange} />
 
       <div
@@ -281,14 +283,14 @@ export default function DocumentView({
         </div>
       </div>
 
-      <div className="zoom-dock" role="group" aria-label="页面翻页与缩放">
+      <div className="zoom-dock" role="group" aria-label={t('页面翻页与缩放')}>
         <button
           type="button"
           className="dock-btn"
           onClick={() => onNavigatePage(currentIndex - 1)}
           disabled={currentIndex <= 0}
-          title="上一页"
-          aria-label="上一页"
+          title={t('上一页')}
+          aria-label={t('上一页')}
         >
           <ChevronUp size={17} strokeWidth={2} />
         </button>
@@ -302,8 +304,8 @@ export default function DocumentView({
           className="dock-btn"
           onClick={() => onNavigatePage(currentIndex + 1)}
           disabled={currentIndex >= pages.length - 1}
-          title="下一页"
-          aria-label="下一页"
+          title={t('下一页')}
+          aria-label={t('下一页')}
         >
           <ChevronDown size={17} strokeWidth={2} />
         </button>
@@ -312,8 +314,8 @@ export default function DocumentView({
           type="button"
           className="dock-btn"
           onClick={onZoomOut}
-          title="缩小（-）"
-          aria-label="缩小"
+          title={t('缩小（-）')}
+          aria-label={t('缩小')}
         >
           <Minus size={16} strokeWidth={2} />
         </button>
@@ -321,8 +323,8 @@ export default function DocumentView({
           type="button"
           className="dock-zoom"
           onClick={onFitPage}
-          title="适合页面（0）"
-          aria-label={`当前缩放 ${Math.round(zoom * 100)}%，点击适合页面`}
+          title={t('适合页面（0）')}
+          aria-label={t('当前缩放 {{percent}}%，点击适合页面', { percent: Math.round(zoom * 100) })}
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -330,8 +332,8 @@ export default function DocumentView({
           type="button"
           className="dock-btn"
           onClick={onZoomIn}
-          title="放大（+）"
-          aria-label="放大"
+          title={t('放大（+）')}
+          aria-label={t('放大')}
         >
           <Plus size={16} strokeWidth={2} />
         </button>
@@ -340,16 +342,16 @@ export default function DocumentView({
           type="button"
           className={`dock-fit ${zoomMode === 'fit' ? 'is-active' : ''}`}
           onClick={onFitPage}
-          title="适合页面（0）"
+          title={t('适合页面（0）')}
         >
           <Maximize2 size={14} strokeWidth={1.9} />
-          适合页面
+          {t('适合页面')}
         </button>
         <button
           type="button"
           className={`dock-actual ${zoomMode === 'custom' && Math.abs(zoom - 1) < 0.005 ? 'is-active' : ''}`}
           onClick={onActualSize}
-          title="实际大小（1）"
+          title={t('实际大小（1）')}
         >
           1:1
         </button>

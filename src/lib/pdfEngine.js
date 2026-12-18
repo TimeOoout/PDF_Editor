@@ -56,7 +56,7 @@ export function openPdfDocument(bytes) {
   return task.promise;
 }
 
-export async function getDocumentTitle(pdf, fallbackName) {
+export async function getDocumentTitle(pdf, fallbackName, language = 'zh') {
   let title = '';
   try {
     const meta = await pdf.getMetadata();
@@ -65,7 +65,7 @@ export async function getDocumentTitle(pdf, fallbackName) {
     title = '';
   }
   if (!title || /^untitled$/i.test(title.trim())) {
-    title = String(fallbackName || '未命名文档').replace(/\.pdf$/i, '');
+    title = String(fallbackName || (language === 'en' ? 'Untitled document' : '未命名文档')).replace(/\.pdf$/i, '');
   }
   return title.trim();
 }
@@ -317,7 +317,7 @@ function noteTextLayout(annotation, font, boldFont) {
   return { fontSize, headerSize, bodyTop, innerWidth, lines, boldFont };
 }
 
-function drawNote(page, a, W, H, rotation, fonts) {
+function drawNote(page, a, W, H, rotation, fonts, language = 'zh') {
   const anchor = rectangleAnchor(a, W, H, rotation);
   const rotate = degrees(rotation);
   page.drawRectangle({
@@ -344,7 +344,7 @@ function drawNote(page, a, W, H, rotation, fonts) {
   const bodyFont = fonts.get('sans:400');
 
   const headerPoint = toPdfPoint(a.x + 11, a.y + 15.7, W, H, rotation);
-  page.drawText('批注', {
+  page.drawText(language === 'en' ? 'NOTE' : '批注', {
     x: headerPoint.x,
     y: headerPoint.y,
     size: 6.5,
@@ -519,7 +519,7 @@ function dataUrlToBytes(dataUrl) {
   return bytes;
 }
 
-function drawAnnotation(page, a, W, H, rotation, fonts, images) {
+function drawAnnotation(page, a, W, H, rotation, fonts, images, language = 'zh') {
   if (a.type === 'image') {
     const embedded = images.get(a.id);
     if (!embedded) return;
@@ -611,7 +611,7 @@ function drawAnnotation(page, a, W, H, rotation, fonts, images) {
     return;
   }
   if (a.type === 'note') {
-    drawNote(page, a, W, H, rotation, fonts);
+    drawNote(page, a, W, H, rotation, fonts, language);
     return;
   }
   if (a.type === 'text') {
@@ -623,7 +623,7 @@ function drawAnnotation(page, a, W, H, rotation, fonts, images) {
  * Build a fresh PDF from the original bytes, applying page order, duplication,
  * deletion, rotation, blank pages, and every editable annotation (as vectors).
  */
-export async function exportEditedPdf({ bytes, pages, annotations, title }) {
+export async function exportEditedPdf({ bytes, pages, annotations, title, language = 'zh' }) {
   const srcDoc = await PDFDocument.load(bytes.slice(0), { ignoreEncryption: true });
   const outDoc = await PDFDocument.create();
   outDoc.registerFontkit(compatFontkit);
@@ -665,7 +665,7 @@ export async function exportEditedPdf({ bytes, pages, annotations, title }) {
     const H = outPage.getHeight();
     const list = annotations[statePage.id] || [];
     for (const a of list) {
-      drawAnnotation(outPage, a, W, H, totalRotation, fonts, images);
+      drawAnnotation(outPage, a, W, H, totalRotation, fonts, images, language);
       annotationCount += 1;
     }
   }
@@ -674,7 +674,7 @@ export async function exportEditedPdf({ bytes, pages, annotations, title }) {
   outDoc.setTitle(safeTitle);
   outDoc.setProducer('页间 PDF Studio');
   outDoc.setCreator('页间 PDF Studio');
-  outDoc.setSubject('使用页间 PDF 编辑器创建');
+  outDoc.setSubject(language === 'en' ? 'Created with Yejian PDF Studio' : '使用页间 PDF 编辑器创建');
   outDoc.setCreationDate(new Date());
   outDoc.setModificationDate(new Date());
 

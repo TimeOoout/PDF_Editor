@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, ShieldCheck } from 'lucide-react';
 import { getPageDisplaySize, getTotalRotation } from '../lib/annotations.js';
+import { useI18n } from './I18nProvider.jsx';
 
 function ThumbCanvas({ pdfDoc, page, width = 144 }) {
+  const { t } = useI18n();
   const holderRef = useRef(null);
   const canvasRef = useRef(null);
   const [near, setNear] = useState(false);
@@ -76,7 +78,7 @@ function ThumbCanvas({ pdfDoc, page, width = 144 }) {
         className="thumb-holder thumb-blank"
         style={{ aspectRatio: `${display.width} / ${display.height}` }}
       >
-        <span>空白页</span>
+        <span>{t('空白页')}</span>
       </div>
     );
   }
@@ -100,6 +102,7 @@ export default function Sidebar({
   onSelectPage,
   onAddPage,
 }) {
+  const { t } = useI18n();
   const listRef = useRef(null);
 
   useEffect(() => {
@@ -120,12 +123,12 @@ export default function Sidebar({
   }, [activePageId]);
 
   return (
-    <aside className="sidebar" aria-label="页面导航">
+    <aside className="sidebar" aria-label={t('页面导航')}>
       <div className="sidebar-head">
         <div>
           <span className="sidebar-eyebrow">PAGES</span>
           <div className="sidebar-title-row">
-            <h2>页面</h2>
+            <h2>{t('页面')}</h2>
             <span className="sidebar-count">{pages.length}</span>
           </div>
         </div>
@@ -133,8 +136,8 @@ export default function Sidebar({
           type="button"
           className="sidebar-add"
           onClick={onAddPage}
-          title="在当前页后添加空白页"
-          aria-label="在当前页后添加空白页"
+          title={t('在当前页后添加空白页')}
+          aria-label={t('在当前页后添加空白页')}
         >
           <Plus size={18} strokeWidth={2} />
         </button>
@@ -151,14 +154,14 @@ export default function Sidebar({
               className={`thumb-item ${active ? 'is-active' : ''}`}
               data-page-id={page.id}
               onClick={() => onSelectPage(page.id)}
-              aria-label={`第 ${index + 1} 页${editCount ? `，有 ${editCount} 处标注` : ''}`}
+              aria-label={`${t('第 {{page}} 页', { page: index + 1 })}${editCount ? t('，有 {{count}} 处标注', { count: editCount }) : ''}`}
               aria-current={active ? 'page' : undefined}
             >
               <span className="thumb-number">{String(index + 1).padStart(2, '0')}</span>
               <span className="thumb-frame">
                 <ThumbCanvas pdfDoc={pdfDoc} page={page} />
                 {editCount > 0 && (
-                  <span className="thumb-edit-count" title={`${editCount} 处标注`}>
+                  <span className="thumb-edit-count" title={t('{{count}} 处标注', { count: editCount })}>
                     {editCount}
                   </span>
                 )}
@@ -171,7 +174,7 @@ export default function Sidebar({
       <div className="sidebar-foot">
         <div className="sidebar-foot-privacy">
           <ShieldCheck size={14} strokeWidth={1.8} />
-          <span>文件仅在本机处理</span>
+          <span>{t('文件仅在本机处理')}</span>
         </div>
         <a
           className="sidebar-source"
@@ -179,7 +182,7 @@ export default function Sidebar({
           target="_blank"
           rel="noreferrer"
         >
-          源代码 · AGPL-3.0-or-later
+          {t('源代码 · AGPL-3.0-or-later')}
         </a>
       </div>
     </aside>

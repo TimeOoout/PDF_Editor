@@ -18,6 +18,7 @@ import {
 } from './components/Modals.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import TopBar from './components/TopBar.jsx';
+import { useI18n } from './components/I18nProvider.jsx';
 import {
   TOOL_DEFS,
   REWRITE_PAD_X,
@@ -129,20 +130,20 @@ function normalizeAfterPatch(prev, pageId, id, patch) {
   return state;
 }
 
-function readFileAsDataUrl(file) {
+function readFileAsDataUrl(file, t) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('读取图片文件失败'));
+    reader.onerror = () => reject(new Error(t('读取图片文件失败')));
     reader.readAsDataURL(file);
   });
 }
 
-function loadImageElement(src) {
+function loadImageElement(src, t) {
   return new Promise((resolve, reject) => {
     const image = new window.Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('这张图片无法解码'));
+    image.onerror = () => reject(new Error(t('这张图片无法解码')));
     image.src = src;
   });
 }
@@ -155,23 +156,23 @@ function looksLikeImage(file) {
   );
 }
 
-async function prepareImageFile(file) {
+async function prepareImageFile(file, t) {
   if (!looksLikeImage(file)) {
-    throw new Error('请选择 PNG、JPG、WebP 等常见图片格式。');
+    throw new Error(t('请选择 PNG、JPG、WebP 等常见图片格式。'));
   }
   if (file.size > 25 * 1024 * 1024) {
-    throw new Error('图片超过 25 MB，请先压缩后再插入。');
+    throw new Error(t('图片超过 25 MB，请先压缩后再插入。'));
   }
-  const sourceDataUrl = await readFileAsDataUrl(file);
-  const image = await loadImageElement(sourceDataUrl);
+  const sourceDataUrl = await readFileAsDataUrl(file, t);
+  const image = await loadImageElement(sourceDataUrl, t);
   let width = image.naturalWidth || image.width || 0;
   let height = image.naturalHeight || image.height || 0;
-  if (!width || !height) throw new Error('无法读取这张图片的尺寸。');
+  if (!width || !height) throw new Error(t('无法读取这张图片的尺寸。'));
   if (file.type === 'image/png' || file.type === 'image/jpeg') {
     return {
       src: sourceDataUrl,
       mime: file.type,
-      name: file.name || '插入的图片',
+      name: file.name || t('插入的图片'),
       naturalWidth: width,
       naturalHeight: height,
     };
@@ -188,13 +189,14 @@ async function prepareImageFile(file) {
   return {
     src: canvas.toDataURL('image/png'),
     mime: 'image/png',
-    name: file.name || '插入的图片',
+    name: file.name || t('插入的图片'),
     naturalWidth: canvas.width,
     naturalHeight: canvas.height,
   };
 }
 
 export default function App() {
+  const { t, language } = useI18n();
   const [history, dispatch] = useReducer(editorReducer, initialHistory);
   const { pages, annotations } = history.present;
   const [docInfo, setDocInfo] = useState(null);
@@ -211,7 +213,7 @@ export default function App() {
   const [confirm, setConfirm] = useState(null);
   const [rewriteDraft, setRewriteDraft] = useState(null);
   const [rewriteApplying, setRewriteApplying] = useState(false);
-  const [busy, setBusy] = useState({ label: '正在摊开示例文档…' });
+  const [busy, setBusy] = useState({ label: t('正在摊开示例文档…') });
   const [fatalError, setFatalError] = useState(null);
   const [toast, setToast] = useState(null);
   const [dragging, setDragging] = useState(false);
@@ -259,11 +261,11 @@ export default function App() {
 
   const loadDocument = useCallback(
     async (bytes, name, { isSample = false } = {}) => {
-      setBusy({ label: isSample ? '正在摊开示例文档…' : '正在打开 PDF…' });
+      setBusy({ label: isSample ? t('正在摊开示例文档…') : t('正在打开 PDF…') });
       try {
         const pdf = await openPdfDocument(bytes);
         const nextPages = await buildPageStates(pdf);
-        const title = await getDocumentTitle(pdf, name);
+        const title = await getDocumentTitle(pdf, name, language);
         const initialAnnotations = isSample ? createSampleAnnotations(nextPages) : {};
         const sourceBytes = bytes.slice();
         appliedSourceRef.current = sourceBytes;
@@ -291,8 +293,8 @@ export default function App() {
         const protectedPdf =
           error?.name === 'PasswordException' || /password/i.test(error?.message || '');
         const message = protectedPdf
-          ? '这份 PDF 受密码保护，暂时无法打开。请先移除密码后再试。'
-          : '无法读取这份 PDF。它可能已损坏，或不是有效的 PDF 文件。';
+          ? t('这份 PDF 受密码保护，暂时无法打开。请先移除密码后再试。')
+          : t('无法读取这份 PDF。它可能已损坏，或不是有效的 PDF 文件。');
         if (!docInfoRef.current) setFatalError(message);
         else notify(message, 'error');
         return false;
@@ -300,7 +302,7 @@ export default function App() {
         setBusy(null);
       }
     },
-    [notify],
+    [notify, language],
   );
 
   // Load the editorial demo document on first paint.
@@ -309,14 +311,14 @@ export default function App() {
     (async () => {
       try {
         const response = await fetch(sampleFileUrl());
-        if (!response.ok) throw new Error(`示例文档加载失败（${response.status}）`);
+        if (!response.ok) throw new Error(t('示例文档加载失败（{{status}}）', { status: response.status }));
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (cancelled) return;
         await loadDocument(bytes, SAMPLE_NAME, { isSample: true });
       } catch (error) {
         if (cancelled) return;
         console.error(error);
-        setFatalError('示例文档没有加载成功。请确认资源文件完整，或直接打开一份本地 PDF。');
+        setFatalError(t('示例文档没有加载成功。请确认资源文件完整，或直接打开一份本地 PDF。'));
         setBusy(null);
       }
     })();
@@ -355,7 +357,7 @@ export default function App() {
       } catch (error) {
         if (!cancelled) {
           console.error('更新 PDF 预览失败：', error);
-          notify('PDF 预览更新失败，请撤销刚才的修改后再试。', 'error');
+          notify(t('PDF 预览更新失败，请撤销刚才的修改后再试。'), 'error');
         }
       }
     })();
@@ -482,7 +484,7 @@ export default function App() {
         pagesRef.current.find((item) => item.id === activePageIdRef.current) ||
         pagesRef.current[0];
       if (!page) {
-        notify('请先打开一份 PDF，再插入图片。', 'error');
+        notify(t('请先打开一份 PDF，再插入图片。'), 'error');
         return;
       }
       finalizeEditingBeforeChange();
@@ -507,7 +509,7 @@ export default function App() {
       const y = clamp((size.height - h) / 2 + offset, 0, Math.max(0, size.height - h));
       const annotation = createAnnotation('image', x, y, { w, h, ...prepared });
       addAnnotation(page.id, annotation);
-      notify('图片已插入，可拖动位置，或拖动四角等比缩放。', 'success');
+      notify(t('图片已插入，可拖动位置，或拖动四角等比缩放。'), 'success');
     },
     [addAnnotation, finalizeEditingBeforeChange, notify],
   );
@@ -516,11 +518,11 @@ export default function App() {
     async (file) => {
       if (!file) return;
       try {
-        const prepared = await prepareImageFile(file);
+        const prepared = await prepareImageFile(file, t);
         insertPreparedImage(prepared);
       } catch (error) {
         console.warn('插入图片失败：', error);
-        notify(error?.message || '插入图片失败，请换一张图片重试。', 'error');
+        notify(error?.message || t('插入图片失败，请换一张图片重试。'), 'error');
       }
     },
     [insertPreparedImage, notify],
@@ -555,7 +557,7 @@ export default function App() {
         page.baseRotation !== 0 ||
         getTotalRotation(page) !== 0
       ) {
-        notify('这页暂时无法真文流编辑；请使用未旋转的正向页面。', 'info');
+        notify(t('这页暂时无法真文流编辑；请使用未旋转的正向页面。'), 'info');
         return false;
       }
       const text = String(values.text ?? '');
@@ -599,7 +601,7 @@ export default function App() {
             })
           : redacted;
         if (historyRef.current.present.sourceBytes !== bytesBefore) {
-          notify('文档状态刚刚发生了变化，请重新打开这行文字再试。', 'info');
+          notify(t('文档状态刚刚发生了变化，请重新打开这行文字再试。'), 'info');
           return false;
         }
         dispatch({
@@ -613,14 +615,14 @@ export default function App() {
         setTool('select');
         notify(
           text.trim()
-            ? '原文已改写：旧字已从内容流移除，新字已写入 PDF。可 Ctrl+Z 撤销。'
-            : '这行原文已从 PDF 内容流中删除。可 Ctrl+Z 撤销。',
+            ? t('原文已改写：旧字已从内容流移除，新字已写入 PDF。可 Ctrl+Z 撤销。')
+            : t('这行原文已从 PDF 内容流中删除。可 Ctrl+Z 撤销。'),
           'success',
         );
         return true;
       } catch (error) {
         console.error('真文流改写失败：', error);
-        notify(error?.message || '改写没有完成，请稍后重试。', 'error');
+        notify(t('改写没有完成，请稍后重试。'), 'error');
         return false;
       } finally {
         setRewriteApplying(false);
@@ -639,15 +641,15 @@ export default function App() {
         page.baseRotation !== 0 ||
         getTotalRotation(page) !== 0
       ) {
-        notify('删除原图仅支持未旋转的正向页面。', 'info');
+        notify(t('删除原图仅支持未旋转的正向页面。'), 'info');
         return;
       }
       const bytesBefore = present.sourceBytes;
-      setBusy({ label: '正在从 PDF 中删除原图…' });
+      setBusy({ label: t('正在从 PDF 中删除原图…') });
       try {
         const nextBytes = await removeOriginalImages(bytesBefore, page.sourceIndex, [imageBlock]);
         if (historyRef.current.present.sourceBytes !== bytesBefore) {
-          notify('文档状态刚刚发生了变化，请重新点击要删除的图片。', 'info');
+          notify(t('文档状态刚刚发生了变化，请重新点击要删除的图片。'), 'info');
           return;
         }
         dispatch({
@@ -655,10 +657,10 @@ export default function App() {
           updater: (prev) => ({ ...prev, sourceBytes: nextBytes }),
           now: Date.now(),
         });
-        notify('原图已从 PDF 内容流中真正删除。可 Ctrl+Z 撤销。', 'success');
+        notify(t('原图已从 PDF 内容流中真正删除。可 Ctrl+Z 撤销。'), 'success');
       } catch (error) {
         console.error('删除原图失败：', error);
-        notify(error?.message || '删除原图没有完成，请稍后重试。', 'error');
+        notify(t('删除原图没有完成，请稍后重试。'), 'error');
       } finally {
         setBusy(null);
       }
@@ -824,7 +826,7 @@ export default function App() {
           )
         ) {
           notify(
-            '该页包含原文改写，暂不支持旋转。请先撤销或删除这些原文改写，再旋转页面。',
+            t('该页包含原文改写，暂不支持旋转。请先撤销或删除这些原文改写，再旋转页面。'),
             'info',
           );
           return;
@@ -888,17 +890,17 @@ export default function App() {
         // copy stay independent.
         const sourceBytes = present.sourceBytes;
         if (!sourceBytes) {
-          notify('当前页面无法复制：缺少源文档。', 'error');
+          notify(t('当前页面无法复制：缺少源文档。'), 'error');
           return;
         }
-        setBusy({ label: '正在复制页面…' });
+        setBusy({ label: t('正在复制页面…') });
         try {
           const result = await appendSourcePageCopy(sourceBytes, page.sourceIndex);
           if (
             historyRef.current.present.sourceBytes !== sourceBytes ||
             !historyRef.current.present.pages.some((item) => item.id === page.id)
           ) {
-            notify('文档状态刚刚发生了变化，请重新复制页面。', 'info');
+            notify(t('文档状态刚刚发生了变化，请重新复制页面。'), 'info');
             return;
           }
           const newPage = { ...page, id: uid('page'), sourceIndex: result.sourceIndex };
@@ -927,7 +929,7 @@ export default function App() {
           setScrollRequest({ pageId: newPage.id, nonce: now, smooth: true });
         } catch (error) {
           console.error('复制页面失败：', error);
-          notify('复制页面没有完成，请稍后重试。', 'error');
+          notify(t('复制页面没有完成，请稍后重试。'), 'error');
         } finally {
           setBusy(null);
         }
@@ -969,7 +971,7 @@ export default function App() {
 
       if (action === 'delete') {
         if (list.length <= 1) {
-          notify('至少保留一页，不能删除最后一页。', 'info');
+          notify(t('至少保留一页，不能删除最后一页。'), 'info');
           return;
         }
         const remaining = list.filter((item) => item.id !== page.id);
@@ -1059,7 +1061,7 @@ export default function App() {
         await loadDocument(new Uint8Array(buffer), file.name, { isSample: false });
       } catch (error) {
         console.error(error);
-        notify('读取文件失败，请检查文件后重试。', 'error');
+        notify(t('读取文件失败，请检查文件后重试。'), 'error');
       }
     },
     [loadDocument, notify],
@@ -1070,18 +1072,18 @@ export default function App() {
       if (!file) return;
       const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
       if (!isPdf) {
-        notify('请选择 PDF 文件（.pdf）。', 'error');
+        notify(t('请选择 PDF 文件（.pdf）。'), 'error');
         return;
       }
       if (file.size > MAX_FILE_BYTES) {
-        notify('文件超过 150 MB，请压缩后再试。', 'error');
+        notify(t('文件超过 150 MB，请压缩后再试。'), 'error');
         return;
       }
       if (docInfoRef.current && isDirtyRef.current) {
         setConfirm({
-          title: '打开新的 PDF？',
-          message: '当前文档还有尚未导出的修改，打开新文件后这些修改将无法恢复。',
-          confirmLabel: '打开新文件',
+          title: t('打开新的 PDF？'),
+          message: t('当前文档还有尚未导出的修改，打开新文件后这些修改将无法恢复。'),
+          confirmLabel: t('打开新文件'),
           onConfirm: () => {
             setConfirm(null);
             performOpenFile(file);
@@ -1097,27 +1099,27 @@ export default function App() {
 
   const loadSample = useCallback(async () => {
     if (docInfoRef.current?.isSample) {
-      notify('示例文档已经在编辑台中，可以直接开始编辑。', 'info');
+      notify(t('示例文档已经在编辑台中，可以直接开始编辑。'), 'info');
       return;
     }
     const run = async () => {
-      setBusy({ label: '正在摊开示例文档…' });
+      setBusy({ label: t('正在摊开示例文档…') });
       try {
         const response = await fetch(sampleFileUrl());
-        if (!response.ok) throw new Error(`示例文档加载失败（${response.status}）`);
+        if (!response.ok) throw new Error(t('示例文档加载失败（{{status}}）', { status: response.status }));
         const bytes = new Uint8Array(await response.arrayBuffer());
         await loadDocument(bytes, SAMPLE_NAME, { isSample: true });
       } catch (error) {
         console.error(error);
-        notify('示例文档加载失败，请稍后重试。', 'error');
+        notify(t('示例文档加载失败，请稍后重试。'), 'error');
         setBusy(null);
       }
     };
     if (docInfoRef.current && isDirtyRef.current) {
       setConfirm({
-        title: '切换到示例文档？',
-        message: '当前文档还有尚未导出的修改，切换后这些修改将无法恢复。',
-        confirmLabel: '切换到示例',
+        title: t('切换到示例文档？'),
+        message: t('当前文档还有尚未导出的修改，切换后这些修改将无法恢复。'),
+        confirmLabel: t('切换到示例'),
         onConfirm: () => {
           setConfirm(null);
           run();
@@ -1135,7 +1137,7 @@ export default function App() {
   const handleExport = useCallback(
     async (fileName) => {
       const info = docInfoRef.current;
-      if (!info) return { ok: false, error: '当前没有可导出的文档。' };
+      if (!info) return { ok: false, error: t('当前没有可导出的文档。') };
       const snapshot = historyRef.current.present;
       try {
         const result = await exportEditedPdf({
@@ -1143,11 +1145,16 @@ export default function App() {
           pages: snapshot.pages,
           annotations: snapshot.annotations,
           title: fileName.replace(/\.pdf$/i, ''),
+          language,
         });
         downloadPdfBytes(result.bytes, fileName);
         setCleanPresent(snapshot);
         notify(
-          `已导出「${fileName}」 · ${result.pageCount} 页、${result.annotationCount} 处标注`,
+          t('已导出「{{fileName}}」 · {{pages}} 页、{{annotations}} 处标注', {
+            fileName,
+            pages: result.pageCount,
+            annotations: result.annotationCount,
+          }),
           'success',
         );
         return { ok: true };
@@ -1157,12 +1164,12 @@ export default function App() {
         return {
           ok: false,
           error: protectedPdf
-            ? '这份 PDF 受保护，无法写入编辑。请先移除限制后再导出。'
-            : '导出没有完成，请稍后重试。',
+            ? t('这份 PDF 受保护，无法写入编辑。请先移除限制后再导出。')
+            : t('导出没有完成，请稍后重试。'),
         };
       }
     },
-    [notify],
+    [notify, t, language],
   );
 
   // Warn before leaving with edits that have not been exported.
@@ -1463,7 +1470,7 @@ export default function App() {
               <BookOpenText size={28} strokeWidth={1.7} />
             </span>
             <span className="modal-eyebrow">SOMETHING WENT WRONG</span>
-            <h2>文档没能打开</h2>
+            <h2>{t('文档没能打开')}</h2>
             <p>{fatalError}</p>
             <div className="fatal-actions">
               <button
@@ -1471,11 +1478,11 @@ export default function App() {
                 className="btn btn-primary"
                 onClick={() => window.location.reload()}
               >
-                重新加载
+                {t('重新加载')}
               </button>
               <button type="button" className="btn btn-outline" onClick={openFilePicker}>
                 <FolderOpen size={15} strokeWidth={1.9} />
-                选择本地 PDF
+                {t('选择本地 PDF')}
               </button>
             </div>
           </div>
@@ -1488,7 +1495,7 @@ export default function App() {
         accept=".pdf,application/pdf"
         className="visually-hidden"
         onChange={handleFileInput}
-        aria-label="选择 PDF 文件"
+        aria-label={t('选择 PDF 文件')}
         tabIndex={-1}
       />
       <input
@@ -1497,7 +1504,7 @@ export default function App() {
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml,image/avif"
         className="visually-hidden"
         onChange={handleImageInput}
-        aria-label="选择要插入的图片"
+        aria-label={t('选择要插入的图片')}
         tabIndex={-1}
       />
 
@@ -1511,7 +1518,7 @@ export default function App() {
             <span className="busy-mark">
               <BookOpenText size={25} strokeWidth={2} />
             </span>
-            <strong className="busy-name">页间</strong>
+            <strong className="busy-name">{t('页间')}</strong>
             <div className="busy-progress">
               <span className="spinner" aria-hidden="true" />
               {busy.label}
@@ -1526,8 +1533,8 @@ export default function App() {
             <span className="drop-icon">
               <UploadCloud size={30} strokeWidth={1.7} />
             </span>
-            <h2>松开鼠标，添加到编辑器</h2>
-            <p>PDF 会作为新文档打开，图片会插入当前页 · 文件仅在本机处理</p>
+            <h2>{t('松开鼠标，添加到编辑器')}</h2>
+            <p>{t('PDF 会作为新文档打开，图片会插入当前页 · 文件仅在本机处理')}</p>
           </div>
         </div>
       )}
@@ -1548,7 +1555,7 @@ export default function App() {
             type="button"
             className="toast-close"
             onClick={() => setToast(null)}
-            aria-label="关闭提示"
+            aria-label={t('关闭提示')}
           >
             <X size={14} />
           </button>

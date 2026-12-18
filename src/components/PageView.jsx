@@ -15,9 +15,11 @@ import {
 } from '../lib/annotations.js';
 import { extractTextBlocks } from '../lib/pdfEngine.js';
 import { listOriginalImages } from '../lib/mupdfEngine.js';
+import { useI18n } from './I18nProvider.jsx';
 
 function InlineTextEditor({ annotation, zoom, pageId, onTextChange, onFinishEditing }) {
   const ref = useRef(null);
+  const { t } = useI18n();
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -71,14 +73,15 @@ function InlineTextEditor({ annotation, zoom, pageId, onTextChange, onFinishEdit
         textAlign: annotation.align,
       }}
       spellCheck={false}
-      placeholder="输入文字…"
-      aria-label="在页面上编辑文本"
+      placeholder={t('输入文字…')}
+      aria-label={t('在页面上编辑文本')}
     />
   );
 }
 
 function AnnotationVisual({ annotation, zoom, editing, pageId, onTextChange, onFinishEditing }) {
   const a = annotation;
+  const { t } = useI18n();
   if (a.type === 'highlight') {
     return (
       <span
@@ -114,7 +117,7 @@ function AnnotationVisual({ annotation, zoom, editing, pageId, onTextChange, onF
           textAlign: a.align,
         }}
       >
-        {empty ? '输入文字…' : a.text}
+        {empty ? t('输入文字…') : a.text}
       </div>
     );
   }
@@ -153,7 +156,7 @@ function AnnotationVisual({ annotation, zoom, editing, pageId, onTextChange, onF
             transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
           }}
         >
-          <img src={a.src} alt={a.name || '插入的图片'} draggable={false} />
+          <img src={a.src} alt={a.name || t('插入的图片')} draggable={false} />
         </div>
       </div>
     );
@@ -232,7 +235,7 @@ function AnnotationVisual({ annotation, zoom, editing, pageId, onTextChange, onF
             left: 11 * zoom,
           }}
         >
-          批注
+          {t('批注')}
         </span>
         <div
           className="note-body"
@@ -244,7 +247,7 @@ function AnnotationVisual({ annotation, zoom, editing, pageId, onTextChange, onF
             right: 11 * zoom,
           }}
         >
-          {a.text || '写下你的想法…'}
+          {a.text || t('写下你的想法…')}
         </div>
       </div>
     );
@@ -277,6 +280,7 @@ export default function PageView({
   onRequestRewrite,
   onRequestRemoveImage,
 }) {
+  const { t } = useI18n();
   const pageSize = getPageDisplaySize(page);
   const totalRotation = getTotalRotation(page);
   const trueEditPage = !page.isBlank && page.baseRotation === 0 && totalRotation === 0;
@@ -472,7 +476,7 @@ export default function PageView({
       const width = Math.min(190, pageSize.width - 20);
       const x = clamp(p.x - width / 2, 8, Math.max(8, pageSize.width - width - 8));
       const y = clamp(p.y - 44, 8, Math.max(8, pageSize.height - 100));
-      const annotation = createAnnotation('note', x, y);
+      const annotation = createAnnotation('note', x, y, { text: t('在这里写下你的想法…') });
       onCreateAnnotation(page.id, annotation);
       return;
     }
@@ -856,7 +860,7 @@ export default function PageView({
       data-page-id={page.id}
       data-page-index={pageNumber - 1}
       data-render-state={renderState}
-      aria-label={`第 ${pageNumber} 页`}
+      aria-label={t('第 {{page}} 页', { page: pageNumber })}
     >
       <div className="page-label" aria-hidden="true">
         <span>PAGE</span> {pageLabel}
@@ -869,8 +873,8 @@ export default function PageView({
                 <span className="blank-icon">
                   <FilePlus2 size={22} strokeWidth={1.6} />
                 </span>
-                <strong>一张空白页</strong>
-                <span>从上方选择文字、图形或便签，开始创作</span>
+                <strong>{t('一张空白页')}</strong>
+                <span>{t('从上方选择文字、图形或便签，开始创作')}</span>
               </div>
             )
           ) : (
@@ -878,7 +882,7 @@ export default function PageView({
               {!fresh && !hasRenderedRef.current && (
                 <div className="page-loading">
                   <span className="mini-spinner" />
-                  正在展开页面…
+                  {t('正在展开页面…')}
                 </div>
               )}
               <canvas ref={canvasRef} style={{ opacity: fresh ? 1 : 0.2 }} />
@@ -910,8 +914,8 @@ export default function PageView({
                     height: block.h * zoom,
                   }}
                   data-text-block={block.id}
-                  title="点击改写这行原文"
-                  aria-label={`改写原文：${block.text}`}
+                  title={t('点击改写这行原文')}
+                  aria-label={t('改写原文：{{text}}', { text: block.text })}
                   onPointerDown={(event) => handleTextBlockClick(event, block)}
                 />
               ))}
@@ -932,45 +936,45 @@ export default function PageView({
                     width: image.w * sx * zoom,
                     height: image.h * sy * zoom,
                   }}
-                  title="点击从 PDF 中真正删除这张图片"
-                  aria-label={`删除 PDF 原图（${Math.round(image.w * sx)} × ${Math.round(image.h * sy)} pt）`}
+                  title={t('点击从 PDF 中真正删除这张图片')}
+                  aria-label={t('删除 PDF 原图（{{width}} × {{height}} pt）', { width: Math.round(image.w * sx), height: Math.round(image.h * sy) })}
                   onPointerDown={(event) => handleOriginalImageClick(event, image)}
                 >
-                  <span>删除原图</span>
+                  <span>{t('删除原图')}</span>
                 </button>
               );
             })}
 
           {tool === 'rewrite' && active && !trueEditPage && (
             <div className="true-edit-hint" role="status">
-              改写原文仅支持未旋转的正向页面
+              {t('改写原文仅支持未旋转的正向页面')}
             </div>
           )}
           {tool === 'removeImage' && active && (
             <>
               {!trueEditPage && !page.isBlank && (
                 <div className="true-edit-hint" role="status">
-                  删除原图仅支持未旋转的正向页面
+                  {t('删除原图仅支持未旋转的正向页面')}
                 </div>
               )}
               {page.isBlank && (
                 <div className="true-edit-hint" role="status">
-                  空白页没有可删除的原图
+                  {t('空白页没有可删除的原图')}
                 </div>
               )}
               {trueEditPage && imageScanState === 'loading' && (
                 <div className="true-edit-hint" role="status">
-                  正在扫描 PDF 中的原始图片…
+                  {t('正在扫描 PDF 中的原始图片…')}
                 </div>
               )}
               {trueEditPage && imageScanState === 'error' && (
                 <div className="true-edit-hint" role="status">
-                  这一页的图片未能扫描，请稍后重试
+                  {t('这一页的图片未能扫描，请稍后重试')}
                 </div>
               )}
               {trueEditPage && imageScanState === 'ready' && originalImages?.images.length === 0 && (
                 <div className="true-edit-hint" role="status">
-                  这一页没有可单独删除的位图（矢量图形、整页扫描无法拆分）
+                  {t('这一页没有可单独删除的位图（矢量图形、整页扫描无法拆分）')}
                 </div>
               )}
             </>

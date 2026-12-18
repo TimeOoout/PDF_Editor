@@ -11,6 +11,7 @@ import {
   Type,
 } from 'lucide-react';
 import { TOOL_DEFS } from '../lib/annotations.js';
+import { useI18n } from './I18nProvider.jsx';
 
 const ICONS = {
   select: MousePointer2,
@@ -26,8 +27,9 @@ const ICONS = {
 };
 
 export default function Toolbar({ activeTool, onToolChange }) {
+  const { t } = useI18n();
   return (
-    <div className="floating-toolbar" role="toolbar" aria-label="标注工具">
+    <div className="floating-toolbar" role="toolbar" aria-label={t('标注工具')}>
       {TOOL_DEFS.map((tool, index) => {
         const Icon = ICONS[tool.id];
         const separated = index === 2;
@@ -38,10 +40,10 @@ export default function Toolbar({ activeTool, onToolChange }) {
               type="button"
               className={`tool-btn ${activeTool === tool.id ? 'is-active' : ''}`}
               onClick={() => onToolChange(tool.id)}
-              aria-label={`${tool.label}（${tool.shortcut}）`}
+              aria-label={`${t(tool.label)} (${tool.shortcut})`}
               aria-pressed={activeTool === tool.id}
               data-tool={tool.id}
-              data-tip={`${tool.label}  ${tool.shortcut}`}
+              data-tip={`${t(tool.label)}  ${tool.shortcut}`}
             >
               <Icon size={18} strokeWidth={1.9} />
             </button>
