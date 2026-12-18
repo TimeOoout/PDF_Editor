@@ -194,6 +194,7 @@ npm test
 
 ## 素材与授权
 
+- 项目代码以 **MIT License** 开源，版权声明见 [LICENSE](LICENSE)。
 - 示例文档 **Field Notes 2025** 是为本项目原创排版的 6 页设计观察样张，默认带 1 处手绘下划线和 1 张便签作为「已编辑」示例。
 - 测试/演示用插图为本项目原创生成的抽象图形和风景图（`fixture-card.png`、`fixture-photo.jpg`、`fixture-cover.webp` 仅用于测试，不随项目分发）。
 - 中文标注字体为 **Noto Sans SC / Noto Serif SC**（SIL Open Font License 1.1），授权文本见 `public/fonts/OFL-*.txt`；西文字体为 Manrope（SIL OFL）。
